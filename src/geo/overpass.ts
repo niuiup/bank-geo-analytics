@@ -1,8 +1,8 @@
 import { analyzeFeatures, classifyBuilding } from "./analysis";
 import type { Coordinate, OSMFeature } from "./types";
 
-const OVERPASS_URL = "https://overpass-api.de/api/interpreter";
-const REQUEST_TIMEOUT_MS = 25_000;
+const REQUEST_TIMEOUT_MS = 20_000;
+const OVERPASS_URL = "https://maps.vk.com/osm/tools/overpass/api/interpreter";
 
 interface OverpassElement {
   type: string;
@@ -18,55 +18,72 @@ export async function fetchAnalysis(
   radiusMeters: number,
   signal?: AbortSignal,
 ) {
-  const [lon, lat] = center;
-  const query = `[out:json][timeout:20];(
-    nwr["building"](around:${radiusMeters},${lat},${lon});
-    nwr["amenity"](around:${radiusMeters},${lat},${lon});
-  );out center tags;`;
+  const query = createQuery(center, radiusMeters);
+  const url = new URL(OVERPASS_URL);
+  url.searchParams.set("data", query);
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(new Error("timeout")), REQUEST_TIMEOUT_MS);
+  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   const relayAbort = () => controller.abort(signal?.reason);
   signal?.addEventListener("abort", relayAbort, { once: true });
 
   try {
-    const response = await fetch(OVERPASS_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
-      body: new URLSearchParams({ data: query }),
+    const response = await fetch(url, {
+      method: "GET",
       signal: controller.signal,
       referrerPolicy: "strict-origin-when-cross-origin",
     });
     if (!response.ok) {
       throw new Error(
-        response.status === 429 || response.status === 502 || response.status === 504
-          ? "Сервис OpenStreetMap перегружен. Подождите и повторите анализ позже."
-          : `Источник данных ответил ошибкой (${response.status}). Повторите попытку позже.`,
+        response.status === 429 || response.status >= 500
+          ? "Сервис геоданных сейчас перегружен. Повторите анализ через минуту."
+          : `Источник геоданных ответил ошибкой (${response.status}). Повторите попытку позже.`,
       );
     }
+
     let payload: { elements?: OverpassElement[] };
     try {
       payload = (await response.json()) as { elements?: OverpassElement[] };
     } catch {
-      throw new Error("Источник данных вернул неожиданный ответ. Попробуйте позже.");
+      throw new Error("Сервис геоданных вернул неожиданный ответ. Попробуйте позже.");
     }
     if (!Array.isArray(payload.elements)) {
-      throw new Error("Источник данных вернул неожиданный ответ. Попробуйте позже.");
+      throw new Error("Сервис геоданных вернул неожиданный ответ. Попробуйте позже.");
     }
     return analyzeFeatures(payload.elements.flatMap((element) => toFeature(element, center)), center, radiusMeters);
   } catch (error) {
-    if (error instanceof Error && error.message.startsWith("Источник данных")) throw error;
     if (signal?.aborted) throw new Error("Анализ отменён.");
     if (controller.signal.aborted) {
-      throw new Error("OpenStreetMap не успел обработать запрос. Попробуйте меньший радиус или повторите позже.");
+      throw new Error("Сервис геоданных не ответил за 20 секунд. Попробуйте ещё раз или выберите меньший радиус.");
     }
     if (error instanceof TypeError) {
-      throw new Error("Не удалось подключиться к OpenStreetMap. Проверьте интернет или настройки CORS.");
+      throw new Error("Не удалось подключиться к сервису геоданных. Проверьте интернет или настройки CORS.");
     }
     throw error instanceof Error ? error : new Error("Не удалось выполнить географический анализ.");
   } finally {
     clearTimeout(timeout);
     signal?.removeEventListener("abort", relayAbort);
   }
+}
+
+function createQuery([longitude, latitude]: Coordinate, radiusMeters: number): string {
+  const latitudeDelta = radiusMeters / 111_320;
+  const longitudeDelta = Math.abs(latitude) >= 89.5
+    ? 180
+    : radiusMeters / (111_320 * Math.cos(latitude * Math.PI / 180));
+  const south = Math.max(-90, latitude - latitudeDelta);
+  const north = Math.min(90, latitude + latitudeDelta);
+  const west = longitude - longitudeDelta;
+  const east = longitude + longitudeDelta;
+  const boxes = west < -180
+    ? [[south, west + 360, north, 180], [south, -180, north, east]]
+    : east > 180
+      ? [[south, west, north, 180], [south, -180, north, east - 360]]
+      : [[south, west, north, east]];
+  const selectors = boxes
+    .map(([minLat, minLon, maxLat, maxLon]) => `nwr["building"](${minLat},${minLon},${maxLat},${maxLon});\n    nwr["amenity"](${minLat},${minLon},${maxLat},${maxLon});`)
+    .join("\n    ");
+
+  return `[out:json][timeout:15];(\n    ${selectors}\n  );out center tags;`;
 }
 
 function toFeature(element: OverpassElement, center: Coordinate): OSMFeature[] {

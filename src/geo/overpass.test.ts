@@ -41,7 +41,7 @@ describe("Overpass API", () => {
     expect(result.buildings[0].geometry).toEqual({ type: "Point", coordinates: [37.6173, 55.7558] });
   });
 
-  it("requests only tagged centers and keeps the selected radius in the query", async () => {
+  it("requests compact bounding-box data and keeps exact distance filtering client-side", async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ elements: [] }), {
       status: 200,
       headers: { "Content-Type": "application/json" },
@@ -50,16 +50,40 @@ describe("Overpass API", () => {
 
     await fetchAnalysis([37.6173, 55.7558], 300);
 
-    const request = fetchMock.mock.calls[0][1] as RequestInit;
-    const query = new URLSearchParams(request.body as string).get("data");
-    expect(query).toContain('nwr["building"](around:300,55.7558,37.6173)');
+    const [url, request] = fetchMock.mock.calls[0] as unknown as [URL, RequestInit];
+    const query = new URL(url.toString()).searchParams.get("data") ?? "";
+    const bounds = query.match(/nwr\["building"\]\(([^)]+)\)/)?.[1].split(",").map(Number);
+    expect(bounds).toHaveLength(4);
+    expect(bounds?.[0]).toBeLessThan(55.7558);
+    expect(bounds?.[1]).toBeLessThan(37.6173);
+    expect(bounds?.[2]).toBeGreaterThan(55.7558);
+    expect(bounds?.[3]).toBeGreaterThan(37.6173);
     expect(query).toContain("out center tags");
     expect(query).not.toContain("geom");
+    expect(query).not.toContain("around:");
+    expect(request.method).toBe("GET");
+    expect(url.toString()).toContain("maps.vk.com/osm/tools/overpass");
+  });
+
+  it("splits bounding boxes at the international date line", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ elements: [] }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await fetchAnalysis([179.999, 60], 300);
+
+    const [url] = fetchMock.mock.calls[0] as unknown as [URL, RequestInit];
+    const query = new URL(url.toString()).searchParams.get("data") ?? "";
+    expect(query.match(/nwr\["building"\]/g)).toHaveLength(2);
+    expect(query).toContain(",-180,");
+    expect(query).toContain(",180);");
   });
 
   it.each([429, 502, 504])("returns a clear message for overloaded service status %i", async (status) => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("", { status })));
     await expect(fetchAnalysis([37.6173, 55.7558], 300))
-      .rejects.toThrow(/сервис OpenStreetMap перегружен/i);
+      .rejects.toThrow(/сервис геоданных сейчас перегружен/i);
   });
 });
