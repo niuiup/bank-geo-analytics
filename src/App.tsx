@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import * as L from "leaflet";
 import {
-  AttributionControl,
   Circle,
   GeoJSON,
   MapContainer,
@@ -217,14 +216,7 @@ export default function App() {
         </aside>
 
         <div className="map-frame">
-          <MapContainer
-            center={[61.524, 105.3188]}
-            zoom={3}
-            className="map"
-            scrollWheelZoom
-            attributionControl={false}
-          >
-            <AttributionControl prefix="Leaflet" position="bottomright" />
+          <MapContainer center={[61.524, 105.3188]} zoom={3} className="map" scrollWheelZoom>
             <TileLayer
               url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
               attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
