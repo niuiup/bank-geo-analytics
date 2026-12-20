@@ -95,7 +95,7 @@ h1 { margin: 8px 0 7px; font-size: 23px; line-height: 1.25; }
 .result-footnote { margin: 12px 0 0; color: #a0a8b1; font-size: 8px; line-height: 1.5; }
 .map-frame { position: relative; min-height: 470px; overflow: hidden; border: 1px solid #e8ebee; border-radius: 14px; background: #e9eef0; }
 .map { position: absolute; inset: 0; height: 100%; width: 100%; z-index: 0; }
-.leaflet-attribution-flag { display: none; }
+.leaflet-attribution-flag { display: none !important; }
 .map-overlay { position: absolute; z-index: 500; top: 14px; left: 14px; right: 14px; display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none; }
 .map-status, .legend { border: 1px solid #e8ebee; border-radius: 8px; background: #fff; box-shadow: 0 3px 12px #24314312; }
 .map-status { display: flex; align-items: center; gap: 7px; padding: 9px 11px; color: #52606f; font-size: 10px; }
