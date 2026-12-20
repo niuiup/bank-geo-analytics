@@ -50,11 +50,7 @@ export function analyzeFeatures(
   radiusMeters: number,
 ): AnalysisResult {
   const inRadius = features.filter((feature) => {
-    const [lon, lat] = feature.geometry.type === "Point"
-      ? feature.geometry.coordinates
-      : feature.geometry.type === "Polygon"
-        ? polygonCenter(feature.geometry.coordinates[0])
-        : lineCenter(feature.geometry.coordinates);
+    const [lon, lat] = feature.geometry.coordinates;
     return distance([center[0], center[1]], [lon, lat], { units: "meters" }) <= radiusMeters;
   });
   const buildings = inRadius.filter((feature) => feature.properties.kind === "building");
@@ -87,21 +83,4 @@ function positiveNumber(value: string | undefined): number | undefined {
   if (!value) return undefined;
   const number = Number(value.replace(",", "."));
   return Number.isFinite(number) && number > 0 ? number : undefined;
-}
-
-function polygonCenter(ring: number[][]): Coordinate {
-  const points = ring.slice(0, -1);
-  if (points.length === 0) return [0, 0];
-  return points.reduce<Coordinate>(
-    ([lon, lat], point) => [lon + point[0] / points.length, lat + point[1] / points.length],
-    [0, 0] as Coordinate,
-  );
-}
-
-function lineCenter(points: number[][]): Coordinate {
-  if (points.length === 0) return [0, 0];
-  return points.reduce<Coordinate>(
-    ([lon, lat], point) => [lon + point[0] / points.length, lat + point[1] / points.length],
-    [0, 0] as Coordinate,
-  );
 }

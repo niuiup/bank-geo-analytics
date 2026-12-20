@@ -13,13 +13,6 @@ describe("Overpass API", () => {
           type: "way",
           id: 17,
           center: { lat: 55.7558, lon: 37.6173 },
-          geometry: [
-            { lat: 55.7558, lon: 37.6172 },
-            { lat: 55.7558, lon: 37.6174 },
-            { lat: 55.756, lon: 37.6174 },
-            { lat: 55.756, lon: 37.6172 },
-            { lat: 55.7558, lon: 37.6172 },
-          ],
           tags: { building: "apartments", "building:levels": "5", "addr:street": "Тверская" },
         },
         {
@@ -45,6 +38,23 @@ describe("Overpass API", () => {
     expect(result.buildingsWithLevels).toBe(1);
     expect(result.buildingsWithFlats).toBe(0);
     expect(result.amenities).toHaveLength(1);
+    expect(result.buildings[0].geometry).toEqual({ type: "Point", coordinates: [37.6173, 55.7558] });
+  });
+
+  it("requests only tagged centers and keeps the selected radius in the query", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ elements: [] }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await fetchAnalysis([37.6173, 55.7558], 300);
+
+    const request = fetchMock.mock.calls[0][1] as RequestInit;
+    const query = new URLSearchParams(request.body as string).get("data");
+    expect(query).toContain('nwr["building"](around:300,55.7558,37.6173)');
+    expect(query).toContain("out center tags");
+    expect(query).not.toContain("geom");
   });
 
   it.each([429, 502, 504])("returns a clear message for overloaded service status %i", async (status) => {

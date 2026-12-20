@@ -16,10 +16,7 @@ export interface OSMProperties {
   distanceMeters: number;
 }
 
-export type OSMFeature = GeoJSON.Feature<
-  GeoJSON.Point | GeoJSON.Polygon | GeoJSON.LineString,
-  OSMProperties
->;
+export type OSMFeature = GeoJSON.Feature<GeoJSON.Point, OSMProperties>;
 
 export interface AnalysisResult {
   buildings: OSMFeature[];

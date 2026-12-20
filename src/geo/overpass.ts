@@ -2,7 +2,7 @@ import { analyzeFeatures, classifyBuilding } from "./analysis";
 import type { Coordinate, OSMFeature } from "./types";
 
 const OVERPASS_URL = "https://overpass-api.de/api/interpreter";
-const REQUEST_TIMEOUT_MS = 35_000;
+const REQUEST_TIMEOUT_MS = 25_000;
 
 interface OverpassElement {
   type: string;
@@ -10,7 +10,6 @@ interface OverpassElement {
   lat?: number;
   lon?: number;
   center?: { lat: number; lon: number };
-  geometry?: Array<{ lat: number; lon: number }>;
   tags?: Record<string, string>;
 }
 
@@ -20,13 +19,10 @@ export async function fetchAnalysis(
   signal?: AbortSignal,
 ) {
   const [lon, lat] = center;
-  const query = `[out:json][timeout:30];(
-    way["building"](around:${radiusMeters},${lat},${lon});
-    relation["building"](around:${radiusMeters},${lat},${lon});
-    node["amenity"](around:${radiusMeters},${lat},${lon});
-    way["amenity"](around:${radiusMeters},${lat},${lon});
-    relation["amenity"](around:${radiusMeters},${lat},${lon});
-  );out center geom;`;
+  const query = `[out:json][timeout:20];(
+    nwr["building"](around:${radiusMeters},${lat},${lon});
+    nwr["amenity"](around:${radiusMeters},${lat},${lon});
+  );out center tags;`;
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(new Error("timeout")), REQUEST_TIMEOUT_MS);
   const relayAbort = () => controller.abort(signal?.reason);
@@ -61,7 +57,7 @@ export async function fetchAnalysis(
     if (error instanceof Error && error.message.startsWith("Источник данных")) throw error;
     if (signal?.aborted) throw new Error("Анализ отменён.");
     if (controller.signal.aborted) {
-      throw new Error("Запрос к OpenStreetMap занял слишком много времени. Попробуйте меньший радиус или повторите позже.");
+      throw new Error("OpenStreetMap не успел обработать запрос. Попробуйте меньший радиус или повторите позже.");
     }
     if (error instanceof TypeError) {
       throw new Error("Не удалось подключиться к OpenStreetMap. Проверьте интернет или настройки CORS.");
@@ -79,29 +75,20 @@ function toFeature(element: OverpassElement, center: Coordinate): OSMFeature[] {
   const hasAmenity = tags.amenity !== undefined;
   if (!hasBuilding && !hasAmenity) return [];
 
-  const points = element.geometry?.map(({ lon, lat }) => [lon, lat]) ?? [];
   const coordinates = element.center
     ? [element.center.lon, element.center.lat] as Coordinate
     : element.lon !== undefined && element.lat !== undefined
       ? [element.lon, element.lat] as Coordinate
-      : points.length > 0
-        ? meanCoordinate(points)
-        : center;
+      : center;
   const distanceMeters = haversineDistance(center, coordinates);
   const id = `${element.type}/${element.id}`;
-  const geometry: OSMFeature["geometry"] =
-    points.length >= 4 && samePoint(points[0], points[points.length - 1])
-      ? { type: "Polygon", coordinates: [points] }
-      : points.length > 1
-        ? { type: "LineString", coordinates: points }
-        : { type: "Point", coordinates };
 
   const features: OSMFeature[] = [];
   if (hasBuilding) {
     features.push({
       type: "Feature",
       id: `${id}:building`,
-      geometry,
+      geometry: { type: "Point", coordinates },
       properties: {
         id,
         kind: "building",
@@ -125,17 +112,6 @@ function toFeature(element: OverpassElement, center: Coordinate): OSMFeature[] {
     });
   }
   return features;
-}
-
-function meanCoordinate(points: number[][]): Coordinate {
-  return points.reduce<Coordinate>(
-    ([lon, lat], point) => [lon + point[0] / points.length, lat + point[1] / points.length],
-    [0, 0] as Coordinate,
-  );
-}
-
-function samePoint(a: number[], b: number[]): boolean {
-  return a[0] === b[0] && a[1] === b[1];
 }
 
 function haversineDistance(from: Coordinate, to: Coordinate): number {
