@@ -1,0 +1,9 @@
+{
+  "name": "bank-geo-analytics-api",
+  "main": "index.ts",
+  "compatibility_date": "2025-01-01",
+  "workers_dev": true,
+  "vars": {
+    "ALLOWED_ORIGINS": "https://niuiup.github.io,http://localhost:5173,http://127.0.0.1:5173"
+  }
+}

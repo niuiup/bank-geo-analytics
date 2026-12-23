@@ -26,6 +26,8 @@ jobs:
           cache-dependency-path: package-lock.json
       - run: npm ci
       - run: npm test && npm run build
+        env:
+          VITE_GEO_API_URL: ${{ vars.VITE_GEO_API_URL }}
       - uses: actions/upload-pages-artifact@v5
         with:
           path: dist

@@ -2,7 +2,7 @@ import { analyzeFeatures, classifyBuilding } from "./analysis";
 import type { Coordinate, OSMFeature } from "./types";
 
 const REQUEST_TIMEOUT_MS = 20_000;
-const OVERPASS_URL = "https://maps.vk.com/osm/tools/overpass/api/interpreter";
+const DEFAULT_OVERPASS_URL = "https://maps.vk.com/osm/tools/overpass/api/interpreter";
 
 interface OverpassElement {
   type: string;
@@ -19,7 +19,8 @@ export async function fetchAnalysis(
   signal?: AbortSignal,
 ) {
   const query = createQuery(center, radiusMeters);
-  const url = new URL(OVERPASS_URL);
+  const configuredUrl = import.meta.env.VITE_GEO_API_URL?.trim() || DEFAULT_OVERPASS_URL;
+  const url = new URL(configuredUrl);
   url.searchParams.set("data", query);
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
